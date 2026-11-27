@@ -6,7 +6,7 @@
 
 An HNSW vector index in pure Go, built and searched on every core. Nothing outside the standard library is used.
 
-On 100,000 vectors of 384 dimensions it answers 21,188 queries per second on 12 goroutines at recall@10 0.998: 41× the throughput of an exact scan. Building the graph on 12 workers took 13.2 s against 61.6 s on one. On real embeddings (BEIR SciFact, 5,183 abstracts, bge-small) the parallel build takes 0.11 s instead of 1.09 s with recall@10 0.986. Every number, its command and the machine load during the run are in [`docs/verified-facts.md`](docs/verified-facts.md).
+On real embeddings (BEIR SciFact, 5,183 abstracts, bge-small, 384 dims) it serves 118,993 queries per second on 12 goroutines at recall@10 0.985, 8.75× one goroutine, because searches on a built index take no locks. On 8 workers the graph builds in 0.11 s instead of 0.79 s. On 100,000 synthetic vectors it is 41× the throughput of an exact scan at recall 0.998. Every number, its command and the machine load during the run are in [`docs/verified-facts.md`](docs/verified-facts.md).
 
 ### What is in it
 
@@ -36,13 +36,13 @@ The SciFact vectors come from the same corpus that [rag-evals](https://github.co
 ### Decisions
 
 - **Freeze after build instead of locking every read.** Even a read lock writes to a shared cache line, and a built graph never changes. Inserting into a frozen index panics, so the lock-free path cannot meet a writer.
-- **Parallelism between queries, not inside one.** Splitting an exact scan over 8 goroutines cut its latency 4.3×. Splitting HNSW into 8 graphs made a query 1.5–2.1× slower and lowered recall, because each shard repeats the beam search. The benchmark keeps both paths so the result can be checked.
+- **Parallelism between queries, not inside one.** Splitting an exact scan over 8 goroutines cut its latency 3.1×. Splitting HNSW into 8 graphs made a query 1.3–2.1× slower and lowered recall, because each shard repeats the beam search. The benchmark keeps both paths so the result can be checked.
 - **Pure Go, float32, no SIMD or quantisation.** This keeps the code readable and portable. The dot product is unrolled by eight with independent accumulators. Quantising to int8 would cut memory traffic 4×, and it is the next thing to measure.
 - **Clustered synthetic data, not uniform.** Uniform random 384-dim vectors are close to equidistant, which makes every ANN index look broken. The generator scales noise by 1/√dim so its shape does not depend on the dimension.
 
 ### Limits
 
-- The machine was busy during the published run (load average up to 19 on 12 CPUs). The scaling past 4 workers is a lower bound until an idle run replaces it.
+- The 100k synthetic run was on a busy machine (load average up to 19 on 12 CPUs); its scaling past 4 workers is a lower bound. The SciFact numbers are from an idle run.
 - No deletes, no persistence: the index is rebuilt at start-up.
 - Not compared with pgvector. rag-evals' 6 ms p50 includes embedding the query and a database round trip.
 
@@ -56,7 +56,7 @@ MIT.
 
 Un índice vectorial HNSW en Go puro, que se construye y se consulta usando todos los núcleos. Solo depende de la biblioteca estándar.
 
-Sobre 100.000 vectores de 384 dimensiones responde 21.188 consultas por segundo con 12 goroutines y recall@10 de 0,998, 41 veces más que el escaneo exacto. Construir el grafo con 12 workers tomó 13,2 s, contra 61,6 s con uno. Con embeddings reales (BEIR SciFact, 5.183 abstracts, bge-small) la construcción paralela tarda 0,11 s en vez de 1,09 s, con recall@10 de 0,986. Todas las cifras, su comando y la carga de la máquina durante la corrida están en [`docs/verified-facts.md`](docs/verified-facts.md).
+Con embeddings reales (BEIR SciFact, 5.183 abstracts, bge-small, 384 dimensiones) responde 118.993 consultas por segundo con 12 goroutines y recall@10 de 0,985, 8,75 veces lo que logra una sola, porque las búsquedas sobre el índice ya construido no toman locks. Con 8 workers el grafo se construye en 0,11 s en vez de 0,79 s. Sobre 100.000 vectores sintéticos rinde 41 veces más que el escaneo exacto, con recall de 0,998. Todas las cifras, su comando y la carga de la máquina durante la corrida están en [`docs/verified-facts.md`](docs/verified-facts.md).
 
 ### Qué incluye
 
@@ -83,13 +83,13 @@ go run ./cmd/vecbench -corpus data/corpus.fvecs -queries data/queries.fvecs
 ### Decisiones
 
 - **Congelar el índice tras construirlo, en vez de bloquear cada lectura.** Hasta un read lock escribe en una línea de caché compartida, y un grafo construido no cambia.
-- **Paralelismo entre consultas, no dentro de una.** Partir el escaneo exacto en 8 goroutines bajó su latencia 4,3 veces. Partir HNSW en 8 grafos hizo cada consulta 1,5 a 2,1 veces más lenta y bajó el recall.
+- **Paralelismo entre consultas, no dentro de una.** Partir el escaneo exacto en 8 goroutines bajó su latencia 3,1 veces. Partir HNSW en 8 grafos hizo cada consulta 1,3 a 2,1 veces más lenta y bajó el recall.
 - **Go puro, float32, sin SIMD ni cuantización**, por legibilidad. Cuantizar a int8 es lo siguiente que conviene medir.
 - **Datos sintéticos en clusters, no uniformes.** Los vectores uniformes en 384 dimensiones son casi equidistantes y hacen que cualquier índice ANN parezca roto.
 
 ### Límites
 
-- La máquina estaba ocupada durante la corrida publicada (carga de hasta 19 en 12 CPUs). El escalado por encima de 4 workers es una cota inferior hasta repetirlo con la máquina libre.
+- La corrida sintética de 100k se hizo con la máquina ocupada (carga de hasta 19 en 12 CPUs); su escalado por encima de 4 workers es una cota inferior. Las cifras de SciFact son de una corrida con la máquina libre.
 - No hay borrado ni persistencia.
 - Sin comparación directa con pgvector: los 6 ms de rag-evals incluyen generar el embedding y el viaje a la base de datos.
 
