@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go mod verify
+      - run: go vet ./...
+      - name: tests (race detector)
+        run: go test -race -count=1 -v ./... 2>&1 | tee test.log
+      - name: no skipped tests
+        run: "! grep -q -- '--- SKIP' test.log"
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  bench-smoke:
+    # Shared CI runners are noisy: this proves the benchmark runs end to end
+    # and records what a small runner does. It is not the source of the
+    # numbers in docs/verified-facts.md unless a row says so.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: vecbench on 50k synthetic vectors
+        run: |
+          nproc
+          go run ./cmd/vecbench -synthetic 50000 -dim 384 -nq 500 -min-duration 1s -out bench.json | tee bench.md
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: bench.*

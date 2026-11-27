@@ -1,0 +1,9 @@
+/data/
+/bin/
+*.test
+*.out
+*.prof
+test.log
+.env
+.env.*
+.claude/
