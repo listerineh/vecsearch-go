@@ -68,7 +68,7 @@ Single query, p50: exact 5,553 µs on one goroutine, 2,667 µs over 8; HNSW 326 
 
 - `go test -race ./...` passes locally (Go 1.27.4, darwin/arm64), including concurrent `Insert` + `Search` on the same index and a parallel build that checks every adjacency list (no self links, no duplicates, degree ≤ limit, links only to nodes present on that layer).
 - A one-worker build is deterministic for a seed (test compares every edge of two builds).
-- CI: not run yet (repository not pushed).
+- 2026-11-27, GitHub Actions `ubuntu-latest`, commit `55488aa`: gofmt, `go vet`, `go test -race` (no skipped tests), govulncheck and the 50k synthetic benchmark smoke run passed.
 
 ## Not measured
 
